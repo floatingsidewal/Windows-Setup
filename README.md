@@ -293,6 +293,16 @@ GitHub CLI + Copilot, VS Code, .NET SDK 10, Python 3.14 + uv, Node LTS + NVM,
 Coreutils, Oh My Posh, PowerToys, Cascadia Code Nerd Fonts, and the Windows
 registry tweaks.
 
+**WireGuard for Windows is installed by default** in both Native and Parallels
+modes through the base configuration (`WireGuard.WireGuard`, from the winget
+source). Setup installs the client only; importing VPN tunnels remains manual.
+If setup already ran without it, install just the missing client after the
+current provisioning run finishes:
+
+```powershell
+winget install --id WireGuard.WireGuard --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+```
+
 Two of those tweaks are worth knowing about:
 
 - `DoNotDisturb` sets `NOC_GLOBAL_SETTING_TOASTS_ENABLED=0` — silences **all**

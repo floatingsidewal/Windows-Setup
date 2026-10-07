@@ -102,6 +102,21 @@ resources:
     description: Install PowerShell 7
 
 # =============================================================================
+# VPN client
+# =============================================================================
+
+- type: Microsoft.WinGet/Package
+  name: WireGuard
+  properties:
+    id: WireGuard.WireGuard
+    source: winget
+    useLatest: true
+    installMode: silent
+  metadata:
+    description: Install WireGuard for Windows
+    securityContext: elevated
+
+# =============================================================================
 # Dark theme MOVED OUT of the base config — it now lives in config\theme.winget
 # and is opt-in via `.\bootstrap.ps1 -DarkTheme`. It ran unconditionally here,
 # which meant every fresh provision forced dark mode with no way to decline.
