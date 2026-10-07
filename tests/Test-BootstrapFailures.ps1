@@ -53,6 +53,7 @@ function Reset-Mocks {
     $script:commands = New-Object 'System.Collections.Generic.List[string]'
     $script:validateExitCode = 1
     $script:vmcomputePresent = $true
+    $script:wslMockState = @{ Calls = 0; Fail = $false }
     $global:LASTEXITCODE = 0
 }
 
@@ -85,6 +86,25 @@ function Invoke-ConfigTest {
     [CmdletBinding(SupportsShouldProcess)]
     param([switch]$PassThru)
     Invoke-WinGetConfig -Path $bootstrapPath -Description 'test configuration' -PassThru:$PassThru
+}
+
+function Invoke-NativeTest {
+    [CmdletBinding(SupportsShouldProcess)]
+    param()
+
+    $wslStorageScript = Join-Path $env:TEMP "WindowsSetup-WslMock-$([guid]::NewGuid()).ps1"
+    try {
+        Set-Content -LiteralPath $wslStorageScript -Value @'
+[CmdletBinding(SupportsShouldProcess)]
+param()
+if ($WhatIfPreference) { return }
+$wslMockState.Calls++
+if ($wslMockState.Fail) { throw 'Mock WSL storage failure.' }
+'@
+        & $nativeRunner
+    } finally {
+        Remove-Item -LiteralPath $wslStorageScript -Force -ErrorAction Stop
+    }
 }
 
 Reset-Mocks @(0)
@@ -127,18 +147,25 @@ $nativePostFile = $bootstrapPath
 $script:resumeOutput = @()
 Reset-Mocks @(-1978286075)
 Assert-Throws {
-    & $nativeRunner 6>&1 | ForEach-Object { $script:resumeOutput += [string]$_ }
-} '*native overlay: Ubuntu distro and Docker Desktop*Setup is incomplete*'
+    Invoke-NativeTest 6>&1 | ForEach-Object { $script:resumeOutput += [string]$_ }
+} '*native overlay: Docker Desktop*Setup is incomplete*'
 Assert-True (-not ($script:resumeOutput -match '==> Done|Docker Desktop adds you')) 'Failed resume printed success guidance.'
+Assert-True ($script:wslMockState.Calls -eq 1) 'Resume skipped WSL storage before applying Docker.'
 
 Reset-Mocks @(0)
-$resumeOutput = @(& $nativeRunner 6>&1 | ForEach-Object { [string]$_ })
+$resumeOutput = @(Invoke-NativeTest 6>&1 | ForEach-Object { [string]$_ })
 Assert-True ([bool]($resumeOutput -match '==> Done')) 'Successful resume did not report completion.'
 Assert-True ([bool]($resumeOutput -match 'Docker Desktop adds you')) 'Successful resume lost first-use guidance.'
 
 Reset-Mocks @(0)
 $script:vmcomputePresent = $false
-Assert-Throws { & $nativeRunner } '*Virtual Machine Platform still is not active*'
+Assert-Throws { Invoke-NativeTest } '*Virtual Machine Platform still is not active*'
 Assert-True ($script:commands.Count -eq 0) 'Resume invoked WinGet without active Virtual Machine Platform.'
+Assert-True ($script:wslMockState.Calls -eq 0) 'Resume configured WSL storage without active Virtual Machine Platform.'
+
+Reset-Mocks @(0)
+$script:wslMockState.Fail = $true
+Assert-Throws { Invoke-NativeTest } '*Mock WSL storage failure*'
+Assert-True ($script:commands.Count -eq 0) 'Resume installed Docker after WSL storage failed.'
 
 Write-Host 'Bootstrap failure-reporting tests passed.' -ForegroundColor Green
