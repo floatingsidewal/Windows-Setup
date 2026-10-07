@@ -129,6 +129,7 @@ $kbmImporter    = Join-Path $RepoRoot 'powertoys\Import-KeyboardManager.ps1'
 $explorerScript = Join-Path $RepoRoot 'dotfiles\Configure-Explorer.ps1'
 $powerShellStorageScript = Join-Path $RepoRoot 'dotfiles\Configure-PowerShellStorage.ps1'
 $longPathsScript = Join-Path $RepoRoot 'dotfiles\Configure-LongPaths.ps1'
+$wslStorageScript = Join-Path $RepoRoot 'dotfiles\Configure-WslStorage.ps1'
 
 # Where the post-reboot resume artifacts are written. Deliberately outside the
 # repo so a `git clean` cannot strip a pending resume.
@@ -598,8 +599,16 @@ in firmware and that Virtual Machine Platform is enabled, reboot, then re-run:
     return
 }
 
+Write-Step 'Keeping Ubuntu WSL storage on the largest fixed NTFS drive'
+if (-not (Test-Path -LiteralPath $wslStorageScript)) {
+    throw "Configure-WslStorage.ps1 not found: $wslStorageScript"
+}
+$wslStorageArgs = @{}
+if ($WhatIfPreference) { $wslStorageArgs['WhatIf'] = $true }
+& $wslStorageScript @wslStorageArgs
+
 Invoke-WinGetConfig -Path $nativePostFile `
-    -Description 'native overlay: Ubuntu distro and Docker Desktop'
+    -Description 'native overlay: Docker Desktop'
 
 Write-Host ''
 Write-Host '  Docker Desktop adds you to the docker-users group - sign out and back in' -ForegroundColor DarkGray

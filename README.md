@@ -160,7 +160,8 @@ Override the detection either way:
 
 ### What Native adds
 
-- **WSL 2 + Ubuntu** — the three upstream phases this repo used to delete
+- **WSL 2 + Ubuntu** — stored on the largest ready fixed NTFS drive, under
+  `<drive>:\wsl\Ubuntu` (for example, `D:\wsl\Ubuntu`)
 - **Docker Desktop** — WSL2 backend, so it depends on the distro existing
 - **Hyper-V, Containers, Windows Sandbox** — Pro/Enterprise/Education only
 - **Sysinternals**
@@ -174,8 +175,9 @@ gets a warning before anything is attempted.
 Virtual Machine Platform is not active until the machine restarts, and nothing
 WSL-hosted can install before it is. So a first Native run reboots — with a
 20-second countdown you can Ctrl+C — registers a `RunOnce` key, and resumes
-itself after you log back in (one UAC prompt). The resume applies
-`native-post.winget`, which installs Ubuntu and Docker Desktop.
+itself after you log back in (one UAC prompt). The resume runs
+`dotfiles\Configure-WslStorage.ps1` to install or relocate Ubuntu, then applies
+`native-post.winget` to install Docker Desktop.
 
 To stay put instead:
 
@@ -212,6 +214,32 @@ throws so DSC marks the run failed. This repo keeps the auto-reboot and the
 config, Terminal and FancyZones. Rebooting mid-apply means an interrupted resume
 costs the entire provision; rebooting at the end costs only the WSL/Docker half.
 
+### WSL storage
+
+Native setup chooses the ready fixed NTFS drive with the greatest total
+capacity, not the system drive or the drive with the most free space. Full
+drives are excluded; ties prefer more free space, then the drive name.
+Ubuntu's virtual disk goes under `<drive>:\wsl\Ubuntu`. The WSL runtime itself
+remains installed normally in Windows.
+
+An existing Ubuntu WSL 2 distro is moved using `wsl --manage Ubuntu --move`.
+Its registration is preserved; setup does not export, unregister, or reimport
+it. Only Ubuntu is stopped for relocation, and setup verifies the registered
+path and virtual disk afterwards. Existing destination directories are never
+overwritten, and insufficient space or unsupported WSL options stop setup.
+Update older WSL versions with `wsl --update` before retrying.
+
+To preview the selected location or use an explicit parent directory:
+
+```powershell
+.\dotfiles\Configure-WslStorage.ps1 -WhatIf
+.\dotfiles\Configure-WslStorage.ps1 -StorageRoot D:\wsl
+```
+
+Other distributions and Docker Desktop's independently managed disk image are
+not relocated. Standalone application of `config\native-post.winget` requires
+running the storage script first.
+
 ### WSL does not need Hyper-V
 
 A common mix-up worth stating plainly: **WSL 2 requires
@@ -245,7 +273,7 @@ config/
   dev-config.winget            # base, both modes - WSL removed
   dev-config.upstream.winget   # pristine upstream copy, for diffing on update
   native.winget                # NATIVE: virtualization features + WSL components
-  native-post.winget           # NATIVE, post-reboot: Ubuntu distro + Docker Desktop
+  native-post.winget           # NATIVE, post-reboot: Docker Desktop after Ubuntu storage
   theme.winget                 # OPT-IN: force dark mode (-DarkTheme)
   m365.winget                  # OPT-IN: OneDrive + Microsoft 365 Apps (-m365)
 powertoys/
@@ -255,6 +283,7 @@ powertoys/
   keyboard-manager/            # default.json + editorSettings.json (macOS remaps)
 dotfiles/
   Configure-PowerShellStorage.ps1 # keeps profiles/modules out of redirected Documents
+  Configure-WslStorage.ps1        # installs/moves Ubuntu to the largest fixed NTFS drive
   Configure-Explorer.ps1       # restores the classic Windows 11 context menu
   Configure-Terminal.ps1       # bell sounds + paste warnings, one settings.json write
 .sounds/                       # bell sound pack (tracked on purpose)
