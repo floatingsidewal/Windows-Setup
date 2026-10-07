@@ -145,13 +145,14 @@ function Update-SessionPath {
 
 # Validate-then-apply, the pattern every config in this repo follows.
 #
-# Emits nothing to the pipeline on purpose: `winget` is a native command, so its
-# stdout would otherwise be captured as this function's return value the moment
-# a caller assigned it. Callers read the machine state afterwards instead.
+# WinGet output goes to the host, not the success pipeline. -PassThru returns
+# only the apply exit code so the first base pass can defer failure until the
+# PowerShell 7 recovery pass has had a chance to run.
 function Invoke-WinGetConfig {
     param(
         [Parameter(Mandatory)][string]$Path,
-        [Parameter(Mandatory)][string]$Description
+        [Parameter(Mandatory)][string]$Description,
+        [switch]$PassThru
     )
 
     if (-not (Test-Path $Path)) { throw "Config not found: $Path" }
@@ -163,19 +164,23 @@ function Invoke-WinGetConfig {
     # fatal aborts every run. The real gate is the apply below.
     Write-Step "Validating $Description (advisory)"
     if ($PSCmdlet.ShouldProcess($Path, 'validate')) {
-        winget configure validate -f $Path
+        winget configure validate -f $Path --disable-interactivity | Out-Host
         if ($LASTEXITCODE -ne 0) {
             Write-Host "    validate exited $LASTEXITCODE - typically warnings only, continuing." -ForegroundColor DarkGray
         }
     }
 
     Write-Step "Applying $Description"
+    $applyExitCode = 0
     if ($PSCmdlet.ShouldProcess($Path, 'apply')) {
-        winget configure -f $Path --accept-configuration-agreements --disable-interactivity
-        if ($LASTEXITCODE -ne 0) {
-            Write-Warning "winget configure exited $LASTEXITCODE for $Description - review the output above."
+        winget configure -f $Path --accept-configuration-agreements --disable-interactivity | Out-Host
+        $applyExitCode = $LASTEXITCODE
+        if ($applyExitCode -ne 0 -and -not $PassThru) {
+            throw "winget configure failed (exit $applyExitCode) for $Description. Setup is incomplete. Review the resource error above and the WinGet diagnostic logs; correct the failure and retry."
         }
     }
+
+    if ($PassThru) { return $applyExitCode }
 }
 
 # Clean module discovery before machine detection, external-command lookups,
@@ -394,7 +399,8 @@ configuration can be enabled. Try:
     # second pass in a process that can see pwsh makes them resolve.
     $pwshBefore = [bool](Get-Command pwsh -ErrorAction SilentlyContinue)
 
-    Invoke-WinGetConfig -Path $configFile -Description 'base configuration (this takes a while)'
+    $baseExitCode = Invoke-WinGetConfig -Path $configFile `
+        -Description 'base configuration (this takes a while)' -PassThru
 
     if ($PSCmdlet.ShouldProcess($configFile, 'apply')) {
         Update-SessionPath
@@ -402,15 +408,17 @@ configuration can be enabled. Try:
 
         if (-not $pwshBefore -and $pwshAfter) {
             Write-Step 'PowerShell 7 was just installed - re-applying so pwsh-dependent units run'
-            winget configure -f $configFile --accept-configuration-agreements --disable-interactivity
-            if ($LASTEXITCODE -ne 0) {
-                Write-Warning "Second pass exited $LASTEXITCODE - review the output above."
+            Invoke-WinGetConfig -Path $configFile -Description 'base configuration (PowerShell 7 recovery pass)'
+        } else {
+            if ($baseExitCode -ne 0) {
+                throw "winget configure failed (exit $baseExitCode) for the base configuration. Setup is incomplete. Review the resource error above and the WinGet diagnostic logs; correct the failure and re-run .\bootstrap.ps1."
             }
-        } elseif (-not $pwshAfter) {
-            Write-Warning @"
+            if (-not $pwshAfter) {
+                Write-Warning @"
 pwsh is still not available. Units of type Microsoft.DSC.Transitional/PowerShellScript
 will not have run. Open a NEW elevated shell and re-run: .\bootstrap.ps1
 "@
+            }
         }
     }
 } elseif (-not $Resume) {
@@ -556,12 +564,12 @@ $vmcompute = [bool](Get-CimInstance -ClassName Win32_Service -Filter "Name='vmco
 
 if (-not $vmcompute) {
     if ($Resume) {
-        Write-Warning @'
+        throw @'
 Resumed after the reboot but Virtual Machine Platform still is not active
 (no vmcompute service). WSL cannot install. Check that virtualization is enabled
-in firmware, then re-run:  .\bootstrap.ps1 -SkipProvision
+in firmware and that Virtual Machine Platform is enabled, reboot, then re-run:
+  .\bootstrap.ps1 -Resume
 '@
-        return
     }
 
     if ($NoReboot) {

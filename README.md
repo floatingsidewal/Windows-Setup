@@ -185,6 +185,26 @@ To stay put instead:
 .\bootstrap.ps1 -Resume       # finish: Ubuntu + Docker Desktop
 ```
 
+Validation notices such as "The module was not provided" and "not available
+publicly" are advisory; they do not mean an installation failed. Configuration
+apply failures are different: bootstrap stops with an error instead of printing
+`Done` or Docker first-use instructions. The first base pass may defer its
+failure only until the recovery pass for newly installed PowerShell 7 runs.
+
+If resume fails with `0x80072EFF`, inspect the WinGet diagnostic logs: a reset
+while fetching source or package metadata is a network failure, not a Docker
+installer failure. Check connectivity to the winget source (including any VPN
+or proxy) without resetting sources or disabling security checks:
+
+```powershell
+winget show --id Docker.DockerDesktop --exact --source winget --accept-source-agreements --disable-interactivity
+# Once the metadata lookup succeeds, retry from an elevated shell:
+.\bootstrap.ps1 -Resume
+```
+
+Resume checks the existing configuration again; a previous failure while
+testing package state does not prove Docker Desktop is absent.
+
 Upstream puts its reboot in the *middle* of the DSC apply, via a `RebootForVmp`
 resource that calls `Restart-Computer -Force` from inside a `setScript` and then
 throws so DSC marks the run failed. This repo keeps the auto-reboot and the
