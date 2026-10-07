@@ -23,7 +23,12 @@ Developers provisioning a Windows machine with this repository.
 - Create junctions from the standard Documents paths to local application data.
 - Leave correctly configured junctions unchanged on repeated runs.
 - Refuse to replace an existing reparse point that targets another location.
+- Migrate Cloud Files directories using their reparse tags rather than
+  mistaking OneDrive placeholders for junctions with missing targets.
 - Persist module search paths that prefer the local module directories.
+- Exclude all OneDrive module search paths before discovery and on resume.
+- Override PowerShell 7's startup Documents module path without depending on
+  profiles, while preserving unrelated startup configuration.
 - Run automatically during normal bootstrap and support `-WhatIf`.
 
 ## Non-Goals

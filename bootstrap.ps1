@@ -178,6 +178,17 @@ function Invoke-WinGetConfig {
     }
 }
 
+# Clean module discovery before machine detection, external-command lookups,
+# or DSC adapters can scan redirected Documents. Resume needs this policy too.
+if (-not $DetectOnly) {
+    if (-not (Test-Path -LiteralPath $powerShellStorageScript)) {
+        throw "Configure-PowerShellStorage.ps1 not found: $powerShellStorageScript"
+    }
+    $modulePathArgs = @{ ModulePathOnly = $true; ModulePathTarget = 'Process' }
+    if ($WhatIfPreference) { $modulePathArgs['WhatIf'] = $true }
+    & $powerShellStorageScript @modulePathArgs
+}
+
 # --- machine detection ---------------------------------------------------------
 # Ahead of the elevation check so -DetectOnly works from a normal shell.
 if (-not (Test-Path $profileLib)) {
@@ -251,6 +262,9 @@ or open PowerShell as Administrator and re-run.
 # Long paths are a baseline machine policy, not an optional package-provisioning
 # concern. Enforce them on every mutating run, including -SkipProvision and
 # post-reboot resume.
+$modulePathArgs.Remove('ModulePathTarget')
+& $powerShellStorageScript @modulePathArgs
+
 Write-Step 'Ensuring Win32 long-path support is enabled'
 if (-not (Test-Path $longPathsScript)) {
     throw "Configure-LongPaths.ps1 not found: $longPathsScript"

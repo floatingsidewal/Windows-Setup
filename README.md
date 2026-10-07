@@ -268,6 +268,36 @@ repeated runs leave correct junctions alone. The persistent user `PSModulePath`
 is also cleaned of the redirected module directories and pointed at the local
 module directories.
 
+Module search paths exclude every OneDrive directory (including configured
+sync roots and nested paths), not just the two current Documents module roots.
+Bootstrap cleans the process path before command discovery and persists the
+policy after elevation, including on `-Resume`. `-DetectOnly` remains read-only.
+Safe custom and system module directories are preserved; contaminated machine
+module paths are cleaned by the elevated run.
+
+PowerShell 7 normally prepends its Documents module directory at startup.
+The migration writes a user `powershell.config.json` through the local-storage
+junction to override that default, including for `pwsh -NoProfile`, while
+preserving other configuration settings. Profiles or tools that explicitly
+change `PSModulePath` afterwards must obey the same no-OneDrive policy.
+
+To stop module discovery from scanning OneDrive before completing migration:
+
+```powershell
+.\dotfiles\Configure-PowerShellStorage.ps1 -ModulePathOnly
+```
+
+This updates the user policy and current process without enumerating or copying
+Documents. Full migration is still required to relocate existing files and
+configure PowerShell 7 startup. Already-running shells keep their old environment
+until cleaned or restarted; an old parent process can pass stale paths to children.
+
+OneDrive Files On-Demand directories are cloud reparse points, not links.
+Setup recognizes the Windows cloud reparse tags and migrates those directories
+like ordinary folders; cloud-only files must be downloadable for copying to
+succeed. Unexpected junctions, symbolic links, and other reparse types still
+stop setup rather than being replaced.
+
 **The classic File Explorer context menu is restored.** Bootstrap creates the
 empty `InprocServer32` default value under
 `HKCU\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}` and
