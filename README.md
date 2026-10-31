@@ -290,7 +290,7 @@ the CLI does not give you the app.
 
 Everything else upstream installs is kept: Windows Terminal, PowerShell 7, Git,
 GitHub CLI + Copilot, VS Code, .NET SDK 10, Python 3.14 + uv, Node LTS + NVM,
-Coreutils, Oh My Posh, PowerToys, Cascadia Code Nerd Fonts, and the Windows
+Rust (rustup, then `cargo install psmux`), Coreutils, Oh My Posh, PowerToys, Cascadia Code Nerd Fonts, and the Windows
 registry tweaks.
 
 Two of those tweaks are worth knowing about:
