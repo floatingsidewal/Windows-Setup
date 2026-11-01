@@ -846,6 +846,36 @@ resources:
     securityContext: elevated
 
 - type: Microsoft.WinGet/Package
+  name: Rustup
+  properties:
+    id: Rustlang.Rustup
+    source: winget
+    useLatest: true
+    installMode: silent
+  metadata:
+    description: Install Rust toolchain installer (rustup)
+
+- type: Microsoft.DSC.Transitional/PowerShellScript
+  name: InstallPsmux
+  dependsOn:
+    - PowerShell
+    - Rustup
+  properties:
+    getScript: |
+      $installed = Test-Path (Join-Path $env:USERPROFILE '.cargo\bin\psmux.exe')
+      return @{ installed = $installed }
+    testScript: |
+      return (Test-Path (Join-Path $env:USERPROFILE '.cargo\bin\psmux.exe'))
+    setScript: |
+      # Freshly installed rustup is not on this session's PATH yet; call cargo directly.
+      $cargo = Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe'
+      if (-not (Test-Path $cargo)) { throw "cargo not found at $cargo - did rustup install a default toolchain?" }
+      & $cargo install psmux
+      if ($LASTEXITCODE -ne 0) { throw "cargo install psmux exited $LASTEXITCODE" }
+  metadata:
+    description: Install psmux via cargo
+
+- type: Microsoft.WinGet/Package
   name: Coreutils
   properties:
     id: Microsoft.Coreutils
