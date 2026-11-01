@@ -835,17 +835,6 @@ resources:
     securityContext: elevated
 
 - type: Microsoft.WinGet/Package
-  name: nvmForNode
-  properties:
-    id: CoreyButler.NVMforWindows
-    source: winget
-    useLatest: true
-    installMode: silent
-  metadata:
-    description: Install NVM
-    securityContext: elevated
-
-- type: Microsoft.WinGet/Package
   name: Rustup
   properties:
     id: Rustlang.Rustup

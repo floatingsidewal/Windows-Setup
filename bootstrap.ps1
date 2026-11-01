@@ -129,6 +129,7 @@ $kbmImporter    = Join-Path $RepoRoot 'powertoys\Import-KeyboardManager.ps1'
 $explorerScript = Join-Path $RepoRoot 'dotfiles\Configure-Explorer.ps1'
 $powerShellStorageScript = Join-Path $RepoRoot 'dotfiles\Configure-PowerShellStorage.ps1'
 $longPathsScript = Join-Path $RepoRoot 'dotfiles\Configure-LongPaths.ps1'
+$nodeScript = Join-Path $RepoRoot 'dotfiles\Ensure-Node.ps1'
 $wslStorageScript = Join-Path $RepoRoot 'dotfiles\Configure-WslStorage.ps1'
 
 # Where the post-reboot resume artifacts are written. Deliberately outside the
@@ -424,6 +425,17 @@ will not have run. Open a NEW elevated shell and re-run: .\bootstrap.ps1
     }
 } elseif (-not $Resume) {
     Write-Step 'Skipping provision (-SkipProvision)'
+}
+
+# --- Node runtime ------------------------------------------------------------
+if (-not $SkipProvision) {
+    Write-Step 'Verifying Node.js and npm'
+    if (-not (Test-Path -LiteralPath $nodeScript)) {
+        throw "Ensure-Node.ps1 not found: $nodeScript"
+    }
+    $nodeArgs = @{}
+    if ($WhatIfPreference) { $nodeArgs['WhatIf'] = $true }
+    & $nodeScript @nodeArgs
 }
 
 # --- M365 (opt-in) ------------------------------------------------------------

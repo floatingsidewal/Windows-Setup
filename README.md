@@ -135,6 +135,31 @@ Every mutating `bootstrap.ps1` run checks
 to DWORD `1` when needed. This check is independent of winget provisioning, so
 it also runs with `-SkipProvision` and during a post-reboot resume.
 
+### Node.js and npm
+
+The base configuration installs standalone Node.js LTS, not NVM alongside
+it. Installing both can transfer Node into a version-manager directory and
+leave a broken link if that directory disappears. Existing NVM installations
+and versions are never removed; a working Node 20+ / npm pair is left alone.
+
+After package provisioning, and on resume, `dotfiles\Ensure-Node.ps1`
+refreshes the process PATH and verifies `node.exe --version` and
+`npm.cmd --version`. Missing, broken or outdated runtimes trigger a forced
+LTS reinstall even when WinGet reports "already installed". Installer failure
+or a failed post-install probe stops setup instead of reporting success.
+If a standalone installation exists but its PATH entry is missing, setup
+finds it under Program Files and restores its user PATH entry without
+reinstalling it. Runtime directories already on persistent PATH are unchanged.
+`-WhatIf` performs no installation; `-SkipProvision` skips the runtime step.
+
+To repair only this prerequisite, from an elevated shell:
+
+```powershell
+.\dotfiles\Ensure-Node.ps1
+```
+
+Regression checks: `pwsh -NoProfile -File .\tests\Test-Node.ps1`.
+
 ## Modes
 
 The machine is detected at run time by `lib\Get-MachineProfile.ps1` and one of
@@ -368,7 +393,7 @@ CLI, which `AddWinSkillsMarketplace` and `InstallWinUIPlugin` drive) and
 the CLI does not give you the app.
 
 Everything else upstream installs is kept: Windows Terminal, PowerShell 7, Git,
-GitHub CLI + Copilot, VS Code, .NET SDK 10, Python 3.14 + uv, Node LTS + NVM,
+GitHub CLI + Copilot, VS Code, .NET SDK 10, Python 3.14 + uv, Node LTS,
 Rust (rustup, then `cargo install psmux`), Coreutils, Oh My Posh, PowerToys, Cascadia Code Nerd Fonts, and the Windows
 registry tweaks.
 
