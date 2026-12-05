@@ -183,6 +183,23 @@ To run only this step:
 
 Regression checks: `pwsh -NoProfile -File .\tests\Test-NoBSApps.ps1`.
 
+### Has it run on this machine?
+
+Every successful run records itself in
+`%LOCALAPPDATA%\Windows-Setup\last-run.json`: `status` (`complete`, or
+`awaiting-reboot` when Native mode stopped for its reboot), `finishedAt`,
+`mode`, the repo `commit`, and the run's options. A failed run leaves the
+previous record in place, and `-WhatIf` writes nothing.
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\Windows-Setup\last-run.json"
+```
+
+For history (each configuration apply, no dates), `winget configure list`
+shows `dev-config.winget` and the native configs with their state.
+
+Regression checks: `pwsh -NoProfile -File .\tests\Test-CompletionMarker.ps1`.
+
 ## Modes
 
 The machine is detected at run time by `lib\Get-MachineProfile.ps1` and one of

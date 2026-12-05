@@ -337,6 +337,38 @@ Start-Process -FilePath '$(ConvertTo-PSLiteral $shellPath)' -Verb RunAs -Argumen
     Write-Host "    resume registered: $resumeCmd" -ForegroundColor DarkGray
 }
 
+# Records the last successful run in $stateDir\last-run.json, so a machine can
+# answer "has Windows-Setup run here, when, and how far". Status is 'complete',
+# or 'awaiting-reboot' when the Native path stops before its post-reboot half.
+# Overwritten by every successful run; `winget configure list` keeps history.
+function Write-CompletionMarker {
+    param([Parameter(Mandatory)][ValidateSet('complete', 'awaiting-reboot')][string]$Status)
+
+    $markerPath = Join-Path $stateDir 'last-run.json'
+    if (-not $PSCmdlet.ShouldProcess($markerPath, "Record setup status '$Status'")) { return }
+
+    $commit = $null
+    try {
+        $commit = (& git -C $RepoRoot rev-parse HEAD 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or -not $commit) { $commit = $null }
+    } catch { $commit = $null }
+
+    $marker = [ordered]@{
+        status        = $Status
+        finishedAt    = (Get-Date).ToString('o')
+        mode          = $effectiveMode
+        commit        = $commit
+        repoRoot      = $RepoRoot
+        resume        = [bool]$Resume
+        skipProvision = [bool]$SkipProvision
+        m365          = [bool]$M365
+        darkTheme     = [bool]$DarkTheme
+    }
+    New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
+    $marker | ConvertTo-Json | Set-Content -LiteralPath $markerPath -Encoding UTF8
+    Write-Host "    recorded: $markerPath ($Status)" -ForegroundColor DarkGray
+}
+
 if ($Resume) {
     Write-Step 'Resuming after reboot - the base provision already ran'
     # The RunOnce value is gone by now; clear the scripts it pointed at.
@@ -569,12 +601,14 @@ then re-run:  .\bootstrap.ps1 -SkipProvision
 # Docker half rather than the entire provision.
 if ($effectiveMode -ne 'Native') {
     Write-Step 'Parallels mode - skipping WSL, Docker, Hyper-V and Windows Sandbox'
+    Write-CompletionMarker -Status complete
     Write-Step 'Done'
     return
 }
 
 if ($SkipProvision -and -not $Resume) {
     Write-Step 'Skipping the native overlay too (-SkipProvision)'
+    Write-CompletionMarker -Status complete
     Write-Step 'Done'
     return
 }
@@ -603,6 +637,7 @@ in firmware and that Virtual Machine Platform is enabled, reboot, then re-run:
     if ($NoReboot) {
         Write-Step 'WSL components installed - reboot required (-NoReboot given, not rebooting)'
         Write-Host '    Reboot, then finish with:  .\bootstrap.ps1 -Resume' -ForegroundColor Yellow
+        Write-CompletionMarker -Status awaiting-reboot
         return
     }
 
@@ -613,6 +648,7 @@ in firmware and that Virtual Machine Platform is enabled, reboot, then re-run:
 
     Write-Step 'Reboot required to activate Virtual Machine Platform'
     Register-ResumeAfterReboot -Root $RepoRoot
+    Write-CompletionMarker -Status awaiting-reboot
 
     Write-Host ''
     Write-Warning 'Rebooting in 20 seconds. Ubuntu and Docker Desktop install automatically after you log back in (expect one UAC prompt).'
@@ -641,4 +677,5 @@ Write-Host ''
 Write-Host '  Docker Desktop adds you to the docker-users group - sign out and back in' -ForegroundColor DarkGray
 Write-Host '  before first use. Set the Ubuntu UNIX user with:  wsl -d Ubuntu' -ForegroundColor DarkGray
 
+Write-CompletionMarker -Status complete
 Write-Step 'Done'
