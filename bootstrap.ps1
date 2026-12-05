@@ -130,6 +130,7 @@ $explorerScript = Join-Path $RepoRoot 'dotfiles\Configure-Explorer.ps1'
 $powerShellStorageScript = Join-Path $RepoRoot 'dotfiles\Configure-PowerShellStorage.ps1'
 $longPathsScript = Join-Path $RepoRoot 'dotfiles\Configure-LongPaths.ps1'
 $nodeScript = Join-Path $RepoRoot 'dotfiles\Ensure-Node.ps1'
+$noBSAppsScript = Join-Path $RepoRoot 'dotfiles\Install-NoBSApps.ps1'
 $wslStorageScript = Join-Path $RepoRoot 'dotfiles\Configure-WslStorage.ps1'
 
 # Where the post-reboot resume artifacts are written. Deliberately outside the
@@ -436,6 +437,20 @@ if (-not $SkipProvision) {
     $nodeArgs = @{}
     if ($WhatIfPreference) { $nodeArgs['WhatIf'] = $true }
     & $nodeScript @nodeArgs
+}
+
+# --- No BS apps ---------------------------------------------------------------
+# NoBSPhotos, NoBSSounds and NoBSVideo. Outside the DSC config on purpose: an
+# app not yet published to winget-pkgs is skipped with a warning instead of
+# failing the whole base configuration.
+if (-not $SkipProvision -and -not $Resume) {
+    Write-Step 'Installing the No BS apps (NoBSPhotos, NoBSSounds, NoBSVideo)'
+    if (-not (Test-Path -LiteralPath $noBSAppsScript)) {
+        throw "Install-NoBSApps.ps1 not found: $noBSAppsScript"
+    }
+    $noBSArgs = @{}
+    if ($WhatIfPreference) { $noBSArgs['WhatIf'] = $true }
+    & $noBSAppsScript @noBSArgs
 }
 
 # --- M365 (opt-in) ------------------------------------------------------------

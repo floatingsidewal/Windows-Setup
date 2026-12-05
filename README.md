@@ -160,6 +160,29 @@ To repair only this prerequisite, from an elevated shell:
 
 Regression checks: `pwsh -NoProfile -File .\tests\Test-Node.ps1`.
 
+### No BS apps
+
+After the Node check, `dotfiles\Install-NoBSApps.ps1` installs
+[NoBSPhotos](https://github.com/floatingsidewal/nobsphotos) (`nbp`),
+[NoBSSounds](https://github.com/floatingsidewal/nobssounds) (`nbs`) and
+[NoBSVideo](https://github.com/floatingsidewal/nobsvideo) (`nbv`) from winget
+(`floatingsidewal.NoBSPhotos`, `.NoBSSounds`, `.NoBSVideo`). An installed app
+is left alone. An app not yet published to winget-pkgs is skipped with a
+warning, so the next run after it is published installs it. Any other install
+failure stops setup. `-WhatIf` installs nothing; `-SkipProvision` and the
+post-reboot resume skip the step.
+
+Setup only installs them. To make one the default for its file types, open it
+and use **••• > Register locally**, then click **Set default** in Settings.
+
+To run only this step:
+
+```powershell
+.\dotfiles\Install-NoBSApps.ps1
+```
+
+Regression checks: `pwsh -NoProfile -File .\tests\Test-NoBSApps.ps1`.
+
 ## Modes
 
 The machine is detected at run time by `lib\Get-MachineProfile.ps1` and one of
