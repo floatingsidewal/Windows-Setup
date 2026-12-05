@@ -99,31 +99,6 @@
       }
     },
     {
-      "uuid": "{8D1823CB-1521-4DC7-93F4-4178674C53C1}",
-      "name": "Big 2",
-      "type": "grid",
-      "info": {
-        "rows": 1,
-        "columns": 2,
-        "rows-percentage": [
-          10000
-        ],
-        "columns-percentage": [
-          5000,
-          5000
-        ],
-        "cell-child-map": [
-          [
-            0,
-            1
-          ]
-        ],
-        "show-spacing": true,
-        "spacing": 16,
-        "sensitivity-radius": 20
-      }
-    },
-    {
       "uuid": "{130313FE-126B-4564-BB2C-58EC2CBD6EA9}",
       "name": "Big 3",
       "type": "grid",
@@ -143,6 +118,69 @@
             0,
             1,
             2
+          ]
+        ],
+        "show-spacing": true,
+        "spacing": 16,
+        "sensitivity-radius": 20
+      }
+    },
+    {
+      "uuid": "{F8087348-C2BA-4974-8277-7632FDA664DE}",
+      "name": "Center Stage",
+      "type": "grid",
+      "info": {
+        "rows": 1,
+        "columns": 3,
+        "rows-percentage": [
+          10000
+        ],
+        "columns-percentage": [
+          1781,
+          6207,
+          2012
+        ],
+        "cell-child-map": [
+          [
+            0,
+            1,
+            2
+          ]
+        ],
+        "show-spacing": true,
+        "spacing": 16,
+        "sensitivity-radius": 20
+      }
+    },
+    {
+      "uuid": "{5E2C5E4B-74B4-4F3B-992F-A3F0809DB552}",
+      "name": "Big 4 and 2",
+      "type": "grid",
+      "info": {
+        "rows": 2,
+        "columns": 4,
+        "rows-percentage": [
+          5000,
+          5000
+        ],
+        "columns-percentage": [
+          2500,
+          2500,
+          2500,
+          2500
+        ],
+        "cell-child-map": [
+          [
+            0,
+            2,
+            3,
+            4
+          ],
+          [
+            1,
+            2,
+            3,
+            5
           ]
         ],
         "show-spacing": true,

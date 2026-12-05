@@ -27,8 +27,9 @@ $ErrorActionPreference = 'Stop'
 $NoPackageFound = -1978335212
 
 function Invoke-WinGet {
-    param([string[]]$Arguments)
-    & $script:wingetPath @Arguments | Out-Host
+    param([string[]]$Arguments, [switch]$Quiet)
+    if ($Quiet) { & $script:wingetPath @Arguments *> $null }
+    else        { & $script:wingetPath @Arguments | Out-Host }
     $LASTEXITCODE
 }
 
@@ -37,7 +38,8 @@ if (-not $winget) { throw 'winget not found. Install App Installer before the No
 $script:wingetPath = $winget.Source
 
 foreach ($id in $PackageId) {
-    $listExit = Invoke-WinGet @('list', '--id', $id, '--exact', '--accept-source-agreements', '--disable-interactivity')
+    # Quiet: "No installed package found" is the expected answer, not news.
+    $listExit = Invoke-WinGet -Quiet @('list', '--id', $id, '--exact', '--accept-source-agreements', '--disable-interactivity')
     if ($listExit -eq 0) {
         Write-Host "    $id is already installed." -ForegroundColor Green
         continue

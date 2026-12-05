@@ -124,6 +124,7 @@ $themeFile      = Join-Path $RepoRoot 'config\theme.winget'
 $nativeFile     = Join-Path $RepoRoot 'config\native.winget'
 $nativePostFile = Join-Path $RepoRoot 'config\native-post.winget'
 $profileLib     = Join-Path $RepoRoot 'lib\Get-MachineProfile.ps1'
+$driftLib       = Join-Path $RepoRoot 'lib\Get-WinGetConfigDrift.ps1'
 $importer       = Join-Path $RepoRoot 'powertoys\Import-FancyZones.ps1'
 $kbmImporter    = Join-Path $RepoRoot 'powertoys\Import-KeyboardManager.ps1'
 $explorerScript = Join-Path $RepoRoot 'dotfiles\Configure-Explorer.ps1'
@@ -181,6 +182,10 @@ function Invoke-WinGetConfig {
         if ($applyExitCode -ne 0 -and -not $PassThru) {
             throw "winget configure failed (exit $applyExitCode) for $Description. Setup is incomplete. Review the resource error above and the WinGet diagnostic logs; correct the failure and retry."
         }
+    } elseif ($WhatIfPreference) {
+        # "What if: apply" alone says nothing. `winget configure test` is
+        # read-only and names the units that are not yet in their described state.
+        Show-WinGetConfigDrift -Path $Path -Description $Description | Out-Null
     }
 
     if ($PassThru) { return $applyExitCode }
@@ -203,6 +208,8 @@ if (-not (Test-Path $profileLib)) {
     throw "Detection library not found: $profileLib"
 }
 . $profileLib
+if (-not (Test-Path $driftLib)) { throw "Drift library not found: $driftLib" }
+. $driftLib
 
 $machine = Get-MachineProfile
 if ($Mode -eq 'Auto') { $effectiveMode = $machine.Mode } else { $effectiveMode = $Mode }
@@ -227,7 +234,12 @@ nested virtualization on the host), or run with -Mode Parallels to skip them.
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $isAdmin  = ([Security.Principal.WindowsPrincipal]$identity).IsInRole(
                 [Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $isAdmin) {
+if (-not $isAdmin -and $WhatIfPreference) {
+    # A dry run changes nothing, so it needs no UAC prompt. Every check it makes
+    # (registry reads, file comparisons, `winget configure test`) works
+    # unelevated.
+    Write-Step 'Dry run (-WhatIf) - staying unelevated'
+} elseif (-not $isAdmin) {
     # -NoElevate guards against a loop if the elevated child still reads as
     # non-admin for any reason.
     $sudo = Get-Command sudo.exe -ErrorAction SilentlyContinue
@@ -252,11 +264,13 @@ or open PowerShell as Administrator and re-run.
         '-File', (Join-Path $RepoRoot 'bootstrap.ps1')
         '-RepoRoot', $RepoRoot
         '-FancyZonesSource', $FancyZonesSource
+        '-KeyboardManagerSource', $KeyboardManagerSource
         '-Mode', $effectiveMode
         '-NoElevate'
     )
     if ($SkipProvision)  { $fwd += '-SkipProvision' }
     if ($SkipFancyZones) { $fwd += '-SkipFancyZones' }
+    if ($SkipKeyboardManager) { $fwd += '-SkipKeyboardManager' }
     if ($M365)           { $fwd += '-M365' }
     if ($DarkTheme)      { $fwd += '-DarkTheme' }
     if ($NoReboot)       { $fwd += '-NoReboot' }
@@ -673,9 +687,11 @@ if ($WhatIfPreference) { $wslStorageArgs['WhatIf'] = $true }
 Invoke-WinGetConfig -Path $nativePostFile `
     -Description 'native overlay: Docker Desktop'
 
-Write-Host ''
-Write-Host '  Docker Desktop adds you to the docker-users group - sign out and back in' -ForegroundColor DarkGray
-Write-Host '  before first use. Set the Ubuntu UNIX user with:  wsl -d Ubuntu' -ForegroundColor DarkGray
+if (-not $WhatIfPreference) {
+    Write-Host ''
+    Write-Host '  Docker Desktop adds you to the docker-users group - sign out and back in' -ForegroundColor DarkGray
+    Write-Host '  before first use. Set the Ubuntu UNIX user with:  wsl -d Ubuntu' -ForegroundColor DarkGray
+}
 
 Write-CompletionMarker -Status complete
 Write-Step 'Done'

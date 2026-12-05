@@ -71,7 +71,7 @@ unavailable.
    editor. Pick an imported layout for the display, then verify:
 
    - Win+Left / Right / Up / Down move between zones
-   - Win+Ctrl+Alt+0 / 1 / 3 / 4 apply the four layouts
+   - Win+Ctrl+Alt+0 / 1 / 3 / 4 / 5 / 9 apply the six layouts
    - Win+Ctrl+Alt+Arrow spans a window across zones
 
    Layout-to-monitor assignment is the one genuinely manual step: it's keyed to
@@ -129,6 +129,26 @@ cd ~/git/Windows-Setup
 
 Re-running `install.ps1` on an existing clone does a `git pull --ff-only`, so
 local commits are never silently discarded.
+
+### Dry run: what would change here?
+
+`.\bootstrap.ps1 -WhatIf` changes nothing and needs no elevation: from a
+normal shell it stays unelevated, with no UAC prompt. It reports what a real
+run would change on this machine:
+
+- **winget configurations**: each one is checked with the read-only
+  `winget configure test`, which lists the units not yet in their described
+  state, and for packages whether they would be installed or upgraded.
+  Packages use `useLatest`, so a pending upgrade counts as a change.
+- **Steps that compare first**: long paths, Explorer, Node, PowerShell
+  storage, the No BS apps, Windows Terminal (sounds and the settings it would
+  change), Keyboard Manager and FancyZones. Unchanged ones say "up to date" or
+  "already matches". The PowerToys importers then leave PowerToys running.
+- **FancyZones and Keyboard Manager** warn when a file on this machine differs
+  from the repo, because a real run replaces it (a backup is kept). Copy newer
+  local layouts into `powertoys/fancyzones/` first if you want to keep them.
+
+Regression checks: `pwsh -NoProfile -File .\tests\Test-DryRun.ps1`.
 
 Every mutating `bootstrap.ps1` run checks
 `HKLM\SYSTEM\CurrentControlSet\Control\FileSystem\LongPathsEnabled` and sets it
@@ -460,8 +480,11 @@ Run from an admin prompt.
 
 ## FancyZones
 
-`Import-FancyZones.ps1` stops PowerToys, backs up the current config, copies in
-layout files, sets three settings, and restarts it:
+`Import-FancyZones.ps1` first compares the repo's layout files and the settings
+below with this machine. If everything matches it changes nothing and leaves
+PowerToys running. Otherwise it stops PowerToys, backs up the current config,
+copies in only the layout files that differ (warning that each replaces a local
+version), sets the settings that differ, and restarts it:
 
 | Setting | Effect |
 | --- | --- |
@@ -482,6 +505,8 @@ fire. Current bindings:
 | Win+Ctrl+Alt+1 | Big 4 and Middle | canvas: 4 columns plus a wide middle zone |
 | Win+Ctrl+Alt+3 | Big 3 | 3 equal columns |
 | Win+Ctrl+Alt+4 | Big 4 | 4 equal columns |
+| Win+Ctrl+Alt+5 | Center Stage | 3 columns, 18 / 62 / 20 |
+| Win+Ctrl+Alt+9 | Big 4 and 2 | 4 columns; the outer two split top and bottom |
 
 ### Populating `powertoys/fancyzones/`
 
@@ -513,6 +538,10 @@ the list of what each remap displaces, and refresh instructions:
 Both `default.json` (read by the remap engine) and `editorSettings.json` (read by
 the editor UI) are tracked — shipping only the first makes the editor render an
 empty list and wipe the remaps on its next save.
+
+Like the FancyZones import, it compares first: when the remaps, module switch
+and selected profile already match, it changes nothing and leaves PowerToys
+running.
 
 Skip it with `.\bootstrap.ps1 -SkipKeyboardManager` on a machine with a real PC
 keyboard.

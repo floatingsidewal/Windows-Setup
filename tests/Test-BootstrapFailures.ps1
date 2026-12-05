@@ -54,7 +54,20 @@ function Reset-Mocks {
     $script:validateExitCode = 1
     $script:vmcomputePresent = $true
     $script:wslMockState = @{ Calls = 0; Fail = $false }
+    $script:driftChecks = New-Object 'System.Collections.Generic.List[string]'
+    $script:markers = New-Object 'System.Collections.Generic.List[string]'
     $global:LASTEXITCODE = 0
+}
+
+# The dry-run report (lib\Get-WinGetConfigDrift.ps1) and the completion marker
+# are tested elsewhere; here they only record that bootstrap called them.
+function Show-WinGetConfigDrift {
+    param([string]$Path, [string]$Description)
+    $script:driftChecks.Add($Path)
+}
+function Write-CompletionMarker {
+    param([string]$Status)
+    $script:markers.Add($Status)
 }
 
 function winget {
@@ -122,6 +135,11 @@ Assert-True ($exitCode -is [int] -and $exitCode -eq -1978286075) 'Deferred resul
 Reset-Mocks @(0)
 $null = Invoke-ConfigTest -WhatIf
 Assert-True ($script:commands.Count -eq 0) '-WhatIf invoked WinGet.'
+Assert-True ($script:driftChecks.Count -eq 1) '-WhatIf did not report what would change.'
+
+Reset-Mocks @(0)
+$null = Invoke-ConfigTest
+Assert-True ($script:driftChecks.Count -eq 0) 'A real apply ran the dry-run report.'
 
 $configFile = $bootstrapPath
 $Resume = $false
@@ -151,11 +169,13 @@ Assert-Throws {
 } '*native overlay: Docker Desktop*Setup is incomplete*'
 Assert-True (-not ($script:resumeOutput -match '==> Done|Docker Desktop adds you')) 'Failed resume printed success guidance.'
 Assert-True ($script:wslMockState.Calls -eq 1) 'Resume skipped WSL storage before applying Docker.'
+Assert-True ($script:markers.Count -eq 0) 'A failed resume recorded completion.'
 
 Reset-Mocks @(0)
 $resumeOutput = @(Invoke-NativeTest 6>&1 | ForEach-Object { [string]$_ })
 Assert-True ([bool]($resumeOutput -match '==> Done')) 'Successful resume did not report completion.'
 Assert-True ([bool]($resumeOutput -match 'Docker Desktop adds you')) 'Successful resume lost first-use guidance.'
+Assert-True ($script:markers.Count -eq 1 -and $script:markers[0] -eq 'complete') 'Successful resume did not record completion.'
 
 Reset-Mocks @(0)
 $script:vmcomputePresent = $false

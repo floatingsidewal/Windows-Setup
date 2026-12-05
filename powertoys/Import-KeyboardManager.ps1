@@ -54,6 +54,82 @@ if (-not (Test-Path $ptRoot)) {
 #                       empty list and wipes them on the next save.
 $files = @('default.json', 'editorSettings.json')
 
+# --- helpers -----------------------------------------------------------------
+function Set-JsonProp {
+    param($Object, [string]$Name, $Value)
+    if ($Object.PSObject.Properties.Name -contains $Name) { $Object.$Name = $Value }
+    else { $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value }
+}
+
+# Same JSON content, ignoring formatting. PowerToys rewrites these files with its
+# own indentation, so a byte comparison would report a change on every run.
+function Test-JsonFileEqual {
+    param([string]$A, [string]$B)
+    if (-not (Test-Path -LiteralPath $B)) { return $false }
+    try {
+        $left  = Get-Content -LiteralPath $A -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 32 -Compress
+        $right = Get-Content -LiteralPath $B -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 32 -Compress
+        return $left -ceq $right
+    } catch { return $false }
+}
+
+# --- work out what differs before touching anything ---------------------------
+$changedFiles = @()
+foreach ($file in $files) {
+    $src = Join-Path $SourcePath $file
+    if (-not (Test-Path $src)) {
+        Write-Host "  skip (not in source): $file" -ForegroundColor DarkGray
+        continue
+    }
+    # Fail early on malformed json rather than half-importing.
+    try { Get-Content $src -Raw | ConvertFrom-Json | Out-Null }
+    catch { throw "Source file is not valid JSON: $src" }
+
+    $dest = Join-Path $kbmDir $file
+    if (Test-JsonFileEqual -A $src -B $dest) {
+        Write-Host "  up to date: $file" -ForegroundColor DarkGray
+    } else {
+        if (Test-Path -LiteralPath $dest) {
+            Write-Warning "$file on this machine differs from $SourcePath - importing replaces the local version (a backup is kept)."
+        }
+        $changedFiles += $file
+    }
+}
+
+# Absent settings.json means PowerToys has never run. Write a minimal one rather
+# than bailing; PowerToys merges in defaults for every key we omit.
+if (Test-Path $rootJson) {
+    $root = Get-Content $rootJson -Raw | ConvertFrom-Json
+    $rootBackup = $true
+} else {
+    $root = [pscustomobject]@{}
+    $rootBackup = $false
+}
+# Note the space: unlike FancyZones, this module's key is 'Keyboard Manager'.
+$enableModule = -not ($root.enabled -and $root.enabled.'Keyboard Manager' -eq $true)
+
+# Only activeConfiguration and keyboardConfigurations are touched. The rest of
+# this file (notably EditorShortcut, which is a bare object rather than a
+# { value } wrapper) is left exactly as PowerToys wrote it.
+if (-not (Test-Path $kbmJson)) {
+    $kbm = [pscustomobject]@{
+        name       = 'Keyboard Manager'
+        version    = '1'
+        properties = [pscustomobject]@{}
+    }
+} else {
+    $kbm = Get-Content $kbmJson -Raw | ConvertFrom-Json
+    if (-not $kbm.properties) { Set-JsonProp $kbm 'properties' ([pscustomobject]@{}) }
+}
+$selectProfile = -not (
+    $kbm.properties.activeConfiguration.value -eq 'default' -and
+    @($kbm.properties.keyboardConfigurations.value) -contains 'default')
+
+if (-not $changedFiles -and -not $enableModule -and -not $selectProfile) {
+    Write-Host 'Keyboard Manager already matches - nothing to change, PowerToys left running.' -ForegroundColor Green
+    return
+}
+
 # --- stop PowerToys so it does not overwrite what we write -------------------
 $wasRunning = @(Get-Process -Name 'PowerToys' -ErrorAction SilentlyContinue)
 if ($wasRunning) {
@@ -65,85 +141,48 @@ if ($wasRunning) {
 }
 
 # --- back up current Keyboard Manager state -----------------------------------
-if (Test-Path $kbmDir) {
-    $stamp  = (Get-Item $kbmDir).LastWriteTime.ToString('yyyyMMdd-HHmmss')
-    $backup = "$kbmDir.bak-$stamp"
-    if ($PSCmdlet.ShouldProcess($backup, 'Create backup')) {
-        Copy-Item $kbmDir $backup -Recurse -Force
-        Write-Host "Backed up existing Keyboard Manager config -> $backup" -ForegroundColor DarkGray
-    }
-} else {
-    if ($PSCmdlet.ShouldProcess($kbmDir, 'Create directory')) {
-        New-Item -ItemType Directory -Path $kbmDir -Force | Out-Null
+if ($changedFiles) {
+    if (Test-Path $kbmDir) {
+        $stamp  = (Get-Date).ToString('yyyyMMdd-HHmmss')
+        $backup = "$kbmDir.bak-$stamp"
+        if ($PSCmdlet.ShouldProcess($backup, 'Create backup')) {
+            Copy-Item $kbmDir $backup -Recurse -Force
+            Write-Host "Backed up existing Keyboard Manager config -> $backup" -ForegroundColor DarkGray
+        }
+    } else {
+        if ($PSCmdlet.ShouldProcess($kbmDir, 'Create directory')) {
+            New-Item -ItemType Directory -Path $kbmDir -Force | Out-Null
+        }
     }
 }
 
-# --- copy the remap files -----------------------------------------------------
-foreach ($file in $files) {
-    $src = Join-Path $SourcePath $file
-    if (-not (Test-Path $src)) {
-        Write-Host "  skip (not in source): $file" -ForegroundColor DarkGray
-        continue
-    }
-    # Fail early on malformed json rather than half-importing.
-    try { Get-Content $src -Raw | ConvertFrom-Json | Out-Null }
-    catch { throw "Source file is not valid JSON: $src" }
-
+# --- copy the remap files that differ ----------------------------------------
+foreach ($file in $changedFiles) {
     if ($PSCmdlet.ShouldProcess((Join-Path $kbmDir $file), 'Copy remap file')) {
-        Copy-Item $src (Join-Path $kbmDir $file) -Force
+        Copy-Item (Join-Path $SourcePath $file) (Join-Path $kbmDir $file) -Force
         Write-Host "  imported: $file" -ForegroundColor Green
     }
 }
 
-# --- helper: set a value inside a PSCustomObject, creating it if absent -------
-function Set-JsonProp {
-    param($Object, [string]$Name, $Value)
-    if ($Object.PSObject.Properties.Name -contains $Name) { $Object.$Name = $Value }
-    else { $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value }
-}
-
 # --- enable the Keyboard Manager module --------------------------------------
-# Absent settings.json means PowerToys has never run. Write a minimal one rather
-# than bailing; PowerToys merges in defaults for every key we omit.
-if (Test-Path $rootJson) {
-    $root = Get-Content $rootJson -Raw | ConvertFrom-Json
-    $backup = $true
-} else {
-    $root = [pscustomobject]@{}
-    $backup = $false
-}
-
-if (-not $root.enabled) { Set-JsonProp $root 'enabled' ([pscustomobject]@{}) }
-# Note the space: unlike FancyZones, this module's key is 'Keyboard Manager'.
-Set-JsonProp $root.enabled 'Keyboard Manager' $true
-
-if ($PSCmdlet.ShouldProcess($rootJson, 'Enable Keyboard Manager module')) {
-    if ($backup) { Copy-Item $rootJson "$rootJson.bak" -Force }
-    $root | ConvertTo-Json -Depth 32 | Set-Content $rootJson -Encoding UTF8
-    Write-Host 'Enabled Keyboard Manager module.' -ForegroundColor Green
-}
-
-# --- point the module at the profile we just imported -------------------------
-# Only these two properties are touched. The rest of this file (notably
-# EditorShortcut, which is a bare object rather than a { value } wrapper) is
-# left exactly as PowerToys wrote it.
-if (-not (Test-Path $kbmJson)) {
-    $kbm = [pscustomobject]@{
-        name       = 'Keyboard Manager'
-        version    = '1'
-        properties = [pscustomobject]@{}
+if ($enableModule) {
+    if (-not $root.enabled) { Set-JsonProp $root 'enabled' ([pscustomobject]@{}) }
+    Set-JsonProp $root.enabled 'Keyboard Manager' $true
+    if ($PSCmdlet.ShouldProcess($rootJson, 'Enable Keyboard Manager module')) {
+        if ($rootBackup) { Copy-Item $rootJson "$rootJson.bak" -Force }
+        $root | ConvertTo-Json -Depth 32 | Set-Content $rootJson -Encoding UTF8
+        Write-Host 'Enabled Keyboard Manager module.' -ForegroundColor Green
     }
-} else {
-    $kbm = Get-Content $kbmJson -Raw | ConvertFrom-Json
-    if (-not $kbm.properties) { Set-JsonProp $kbm 'properties' ([pscustomobject]@{}) }
 }
 
-Set-JsonProp $kbm.properties 'activeConfiguration'    ([pscustomobject]@{ value = 'default' })
-Set-JsonProp $kbm.properties 'keyboardConfigurations' ([pscustomobject]@{ value = @('default') })
-
-if ($PSCmdlet.ShouldProcess($kbmJson, 'Select the "default" remap profile')) {
-    $kbm | ConvertTo-Json -Depth 32 | Set-Content $kbmJson -Encoding UTF8
-    Write-Host 'Selected the "default" remap profile.' -ForegroundColor Green
+# --- point the module at the imported profile ---------------------------------
+if ($selectProfile) {
+    Set-JsonProp $kbm.properties 'activeConfiguration'    ([pscustomobject]@{ value = 'default' })
+    Set-JsonProp $kbm.properties 'keyboardConfigurations' ([pscustomobject]@{ value = @('default') })
+    if ($PSCmdlet.ShouldProcess($kbmJson, 'Select the "default" remap profile')) {
+        $kbm | ConvertTo-Json -Depth 32 | Set-Content $kbmJson -Encoding UTF8
+        Write-Host 'Selected the "default" remap profile.' -ForegroundColor Green
+    }
 }
 
 # --- start PowerToys ----------------------------------------------------------

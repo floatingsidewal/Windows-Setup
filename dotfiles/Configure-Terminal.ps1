@@ -81,11 +81,20 @@ if (-not $SkipSounds) {
         }
     }
 
-    if ($PSCmdlet.ShouldProcess($SoundsDestination, "Copy $($audio.Count) sound files")) {
-        foreach ($f in $audio) {
+    # Copy only what is missing or different, so a repeat run (and -WhatIf)
+    # reports real changes instead of re-copying the whole pack every time.
+    $toCopy = @($audio | Where-Object {
+        $dest = Join-Path $SoundsDestination $_.Name
+        -not (Test-Path -LiteralPath $dest) -or
+            (Get-FileHash -LiteralPath $_.FullName).Hash -ne (Get-FileHash -LiteralPath $dest).Hash
+    })
+    if (-not $toCopy) {
+        Write-Host "Sounds up to date: $($audio.Count) files in $SoundsDestination" -ForegroundColor DarkGray
+    } elseif ($PSCmdlet.ShouldProcess($SoundsDestination, "Copy $($toCopy.Count) of $($audio.Count) sound files")) {
+        foreach ($f in $toCopy) {
             Copy-Item $f.FullName (Join-Path $SoundsDestination $f.Name) -Force
         }
-        Write-Host "Deployed $($audio.Count) files -> $SoundsDestination" -ForegroundColor Green
+        Write-Host "Deployed $($toCopy.Count) files -> $SoundsDestination" -ForegroundColor Green
     }
 
     # One entry per unique sound, preferring $PreferFormat.
@@ -139,6 +148,10 @@ if (Test-Path $settingsPath) {
     $settings = [pscustomobject]@{}
     $existing = $false
 }
+$before = $settings | ConvertTo-Json -Depth 32 -Compress
+$beforeBell  = ($settings.profiles.defaults.bellSound | ConvertTo-Json -Compress)
+$beforeLarge = $settings.largePasteWarning
+$beforeMulti = $settings.multiLinePasteWarning
 
 # --- bell sound (per-profile defaults) ----------------------------------------
 if ($bellSound) {
@@ -161,8 +174,14 @@ Set-JsonProp $settings 'multiLinePasteWarning' $MultiLinePasteWarning
 
 Write-Host "largePasteWarning = $LargePasteWarning, multiLinePasteWarning = $MultiLinePasteWarning" -ForegroundColor DarkGray
 
-# --- write once ---------------------------------------------------------------
-if ($PSCmdlet.ShouldProcess($settingsPath, 'Update Windows Terminal settings')) {
+# --- write once, and only when something changed ------------------------------
+if ($existing -and ($settings | ConvertTo-Json -Depth 32 -Compress) -ceq $before) {
+    Write-Host "Windows Terminal settings already match - not rewriting $settingsPath" -ForegroundColor DarkGray
+} elseif ($PSCmdlet.ShouldProcess($settingsPath, "Update Windows Terminal settings ($(@(
+        if ($bellSound -and ($settings.profiles.defaults.bellSound | ConvertTo-Json -Compress) -cne $beforeBell) { 'bellSound' }
+        if ($beforeLarge -ne $LargePasteWarning -or $null -eq $beforeLarge) { "largePasteWarning -> $LargePasteWarning" }
+        if ($beforeMulti -ne $MultiLinePasteWarning -or $null -eq $beforeMulti) { "multiLinePasteWarning -> $MultiLinePasteWarning" }
+    ) -join ', '))")) {
     if ($existing) {
         Copy-Item $settingsPath "$settingsPath.bak" -Force
         Write-Host "Backed up -> $settingsPath.bak" -ForegroundColor DarkGray
